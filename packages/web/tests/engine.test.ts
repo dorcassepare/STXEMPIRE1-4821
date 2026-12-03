@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { liveForecast, publishedAnalysis } from "../src/api/engine/publication";
 import { parseOdds } from "../src/api/services/espn";
-import { analyse, capProbs, fitLeague, scoreMatrix, marketsFromMatrix, americanToDecimal, type HistRow } from "../src/api/engine/model";
+import { analyse, capProbs, fitLeague, scoreMatrix, marketsFromMatrix, americanToDecimal, devig, MODEL_WEIGHT, publishedScoreMatrix, RECENT_HALF_LIFE_DAYS, type HistRow } from "../src/api/engine/model";
 import { buildCombos, isEligible, kellyStake, makeCombo, type Selection } from "../src/api/engine/coupon";
 import { buildHistory } from "../src/api/engine/stats";
 
@@ -146,4 +146,58 @@ test("ESPN : relevés réels et distinction entre prix et changement de ligne", 
 
 test("les combinés n’assemblent pas des cotes de deux fournisseurs", () => {
   expect(buildCombos([{ ...sel("a", 2, .65), provider: "A" }, { ...sel("b", 2, .65), provider: "B" }])).toEqual([]);
+});
+
+describe("consensus des scores exacts", () => {
+  const changing = rows.map((r, i) => ({ ...r, date: r.date - (i < 24 ? 110 * 86_400_000 : 0), homeGoals: i < 24 ? r.homeGoals + 1 : r.homeGoals }));
+  const long = fitLeague(changing, t), short = fitLeague(changing, t, RECENT_HALF_LIFE_DAYS);
+  const plain = analyse(long, "a", "d", null, t, short);
+  const verified = { ...odds, marketVerified: true };
+  test("trois variantes réelles et vote sur le mode effectivement affiché", () => {
+    const variants = plain.scoreHypotheses!;
+    expect(variants).toHaveLength(3);
+    expect(variants[0].home).not.toBeCloseTo(variants[1].home, 5);
+    expect(variants[2].rho).toBe(0);
+    const m = publishedScoreMatrix(plain);
+    expect(m.flat().reduce((s, p) => s + p, 0)).toBeCloseTo(1, 9);
+    expect(marketsFromMatrix(m).topScores.map(({ h, a }) => [h, a])).toEqual(plain.topScores.map(({ h, a }) => [h, a]));
+    expect(plain.topScores[0].p).not.toBeCloseTo(analyse(long, "a", "d", null, t).topScores[0].p, 5);
+    for (const a of [plain, analyse(long, "a", "d", verified, t, short)]) {
+      const best = a.topScores[0];
+      const votes = variants.map((v) => scoreMatrix(v.home, v.away, v.rho)).filter((m) => Math.max(...m.flat()) <= m[best.h][best.a] + 1e-12).length;
+      expect(a.scoreConsensus).toEqual({ total: 3, agreed: votes });
+    }
+  });
+  test("cotes non vérifiées ignorées; 1X2, total, BTTS et scores cohérents", () => {
+    expect(analyse(long, "a", "d", { ...verified, marketVerified: false }, t, short)).toEqual(plain);
+    const a = analyse(long, "a", "d", verified, t, short);
+    const m = publishedScoreMatrix(a), markets = marketsFromMatrix(m);
+    const prices = devig([odds.home, odds.draw, odds.away])!;
+    for (const [i, k] of (["home", "draw", "away"] as const).entries()) {
+      expect(markets[k]).toBeCloseTo(a.final[k], 9);
+      expect(a.final[k]).toBeCloseTo(MODEL_WEIGHT * plain.model[k] + (1 - MODEL_WEIGHT) * prices[i], 9);
+    }
+    expect(markets.over25).toBeCloseTo(a.over25, 9);
+    expect(a.over25).toBeCloseTo(MODEL_WEIGHT * plain.over25 + (1 - MODEL_WEIGHT) * devig([odds.over, odds.under])![0], 9);
+    expect(markets.btts).toBeCloseTo(a.btts, 9);
+    expect(a.topScores[0].p).not.toBeCloseTo(plain.topScores[0].p, 5);
+    for (const { h, a: g, p } of a.topScores) {
+      expect(m[h][g]).toBeCloseTo(p, 9);
+      expect(a.matrix[h][g]).toBeCloseTo(p, 9);
+    }
+    expect(devig([Infinity, 2, 3])).toBeNull();
+  });
+  test("direct : n’ajoute que des buts futurs au score observé, pas de projection périmée", () => {
+    const m = { state: "in", stale: false, sourceAt: t, clock: "70′", statusDetail: "2nd Half", homeScore: 2, awayScore: 1 };
+    const p = liveForecast(m, plain, t + 1000).probs!;
+    expect(p.scoreConsensus?.total).toBe(3);
+    expect(p.home + p.draw + p.away).toBeCloseTo(1, 9);
+    expect(p.over25).toBeCloseTo(1, 9);
+    expect(p.topScores.every((s) => s.h >= 2 && s.a >= 1)).toBe(true);
+    expect(liveForecast({ ...m, clock: "89′" }, plain, t + 1000).probs!.topScores[0].p).toBeGreaterThan(p.topScores[0].p);
+    expect(liveForecast(m, plain, t - 1).probs).toBeNull();
+    expect(liveForecast(m, plain, t + 90_001).probs).toBeNull();
+    expect(liveForecast({ ...m, clock: "90+1′" }, plain, t).probs).toBeNull();
+    expect(liveForecast(m, { ...plain, scoreHypotheses: undefined }, t).probs?.scoreConsensus).toBeUndefined();
+  });
 });

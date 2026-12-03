@@ -4,7 +4,7 @@ import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { base } from "../__core/app";
 import { db } from "../database";
 import * as s from "../database/schema";
-import { devig, scoreMatrix, ENGINE_VERSION, type Analysis, type OddsSnapshot } from "../engine/model";
+import { devig, publishedScoreMatrix, ENGINE_VERSION, type Analysis, type OddsSnapshot } from "../engine/model";
 import { buildCombos, confRank, isEligible, kellyStake, type Selection } from "../engine/coupon";
 import { buildHistory, type FrozenPrediction } from "../engine/stats";
 import { isSyncRunning, lastSync, runSync } from "../services/sync";
@@ -57,12 +57,12 @@ function selectionsFor(m: MatchView): Selection[] {
   const label = `${m.homeName} – ${m.awayName}`;
   const mk = (category: CouponCategory, market: string, marketLabel: string, odds: number | null, prob: number, marketProb: number | null): Selection | null => {
     if (!odds || marketProb === null) return null;
-    return { matchId: m.id, label, category, provider: o.provider, market, marketLabel, odds, prob, marketProb, edge: prob - marketProb, ev: prob * odds - 1, confidence: a.confidence, kickoff: m.kickoff };
+    return { matchId: m.id, league: m.league, leagueName: m.leagueName, label, category, provider: o.provider, market, marketLabel, odds, prob, marketProb, edge: prob - marketProb, ev: prob * odds - 1, confidence: a.confidence, kickoff: m.kickoff };
   };
   const ou = o.line === 2.5 ? devig([o.over, o.under]) : null;
   const handicap = o.handicap;
   const spread = handicap ? devig([handicap.home, handicap.away]) : null;
-  const cover = handicap && spread ? scoreMatrix(a.xgHome, a.xgAway).reduce((sum, row, h) => sum + row.reduce((acc, p, g) => acc + (h - g + handicap.line > 0 ? p : 0), 0), 0) : null;
+  const cover = handicap && spread ? publishedScoreMatrix(a).reduce((sum, row, h) => sum + row.reduce((acc, p, g) => acc + (h - g + handicap.line > 0 ? p : 0), 0), 0) : null;
   const lineLabel = (v: number) => `${v > 0 ? "+" : ""}${String(v).replace(".", ",")}`;
   return [
     mk("result", "1", `Victoire ${m.homeName}`, o.home, a.final.home, a.market.home),

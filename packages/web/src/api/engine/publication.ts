@@ -25,5 +25,5 @@ export function liveForecast(m: { state: string; stale: boolean; sourceAt: numbe
   const late = regulation && minute >= 90;
   return { minute: m.state === "in" && regulation ? minute : null, clock: m.state === "in" && regulation ? (half ? "Mi-temps" : clock) : null,
     reason: reason ?? (late ? "stoppage" : null), sourceAt: m.sourceAt,
-    probs: !reason && !late ? liveMarkets(a.xgHome, a.xgAway, minute!, h!, aw!) : null };
+    probs: !reason && !late ? liveMarkets(a.xgHome, a.xgAway, minute!, h!, aw!, a.scoreHypotheses) : null };
 }

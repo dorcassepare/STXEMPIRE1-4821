@@ -10,6 +10,8 @@ export const KELLY_CAP = 0.02;
 
 export type Selection = {
   matchId: string;
+  league?: string;
+  leagueName?: string;
   label: string; // "Arsenal – Chelsea"
   category?: CouponCategory;
   provider?: string;

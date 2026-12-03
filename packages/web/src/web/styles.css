@@ -76,7 +76,7 @@
 #programme { scroll-margin-top: 78px; }
 .fixture { background: linear-gradient(150deg, #392811, #1e1308 72%); border-color: #684923; transition: border-color .2s ease; }
 .fixture-stage { border: 1px solid #bc863b67; border-radius: 10px; background: radial-gradient(ellipse at 50% 100%, #9d6b2b4d, transparent 68%), linear-gradient(#201306, #39280e); box-shadow: 0 2px 7px #0008 inset, 0 1px 0 #ffd28720; }
-.fixture-stage img, .fixture-stage .crest { width: 37px; height: 37px; filter: drop-shadow(0 6px 4px #0009); }
+.fixture-team > img, .fixture-team > .crest { width: 37px; height: 37px; filter: drop-shadow(0 6px 4px #0009); }
 @media (max-width: 767px) { .omni-art { width: min(98%, 450px); right: -14%; opacity: .32; } .omni-hero { min-height: 0; } }
 
 body { background-image: radial-gradient(1100px 680px at 75% 0%, #51330e 0%, transparent 70%), linear-gradient(145deg,#201408,#100a05 60%); }
@@ -177,7 +177,49 @@ main, footer { position: relative; z-index: 1; }
 .watchlist { min-width:0; }
 .watchlist-list { display:flex; gap:5px; margin-top:8px; padding:3px 4px 7px; overflow:auto; scroll-snap-type:x proximity; scrollbar-color:#b78137 #1b1106; }
 .watchlist-list a { display:grid; align-content:start; gap:4px; flex:0 0 min(74%,228px); min-height:54px; padding:7px 8px; border:1px solid #96652e58; border-top:2px solid #96652e58; border-radius:6px; background:#6b47123e; scroll-snap-align:start; font-size:11px; }
-.watchlist-list a span { color:#c5ae8d; font-size:10px; }
 .watchlist-list a[aria-current],.watchlist-list a:hover { border-top-color:#f1bf63; background:#83591e52; color:#ffe4a2; }
 .live-state { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 @media(min-width:640px) { .live-state { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+
+/* Competition identity and scheduled kickoff */
+.fixture-heading { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:7px 12px; }
+.competition { --emblem-size:35px; display:inline-flex; align-items:center; gap:8px; min-width:0; color:#fff1d8; font-size:12px; font-weight:600; line-height:1.25; }
+.competition--compact { --emblem-size:23px; gap:6px; font-size:11px; }
+.competition-emblem { display:grid; place-items:center; flex:none; width:var(--emblem-size); height:var(--emblem-size); padding:3px; border-radius:7px; background:linear-gradient(145deg,#fffdf7,#e9dbc0); color:#704a1c; border:1px solid var(--league-accent,#d7a758); box-shadow:0 1px 4px #120b0590; }
+.competition-emblem img { display:block; width:100%; height:100%; object-fit:contain; }
+.competition-name { overflow-wrap:anywhere; }
+.kickoff-meta { display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px 7px; font-size:11px; color:#e2caa3; }
+.kickoff-meta time { font-variant-numeric:tabular-nums; }
+.kickoff-countdown { display:inline-flex; align-items:center; gap:4px; width:fit-content; border:1px solid #d6a85955; border-radius:6px; padding:3px 6px; color:#ffe1a5; background:#1c120b; font-size:10px; line-height:1.25; }
+.kickoff-countdown svg { flex:none; }
+.kickoff-countdown[data-tone="near"] { background:#50340f; border-color:#c58f3c; color:#ffdea0; }
+.kickoff-countdown[data-tone="due"] { border-style:dashed; color:#dec59e; }
+.league-strip { display:flex; flex-wrap:wrap; gap:6px; margin-top:13px; padding-top:11px; border-top:1px solid #8e693a55; }
+.league-strip button { display:inline-flex; align-items:center; gap:7px; min-height:38px; max-width:100%; padding:4px 8px; border:1px solid #92663288; border-radius:8px; color:#ffeed1; background:#1c120b; font-size:11px; text-align:left; }
+.league-strip button:hover,.league-strip button[aria-pressed=true] { border-color:#e2ab54; background:#51340f; }
+.league-strip button b { color:#f6cd86; font-size:10px; }
+.league-strip button:focus-visible { outline:2px solid #ffe1a4; outline-offset:2px; }
+.fixture-stage { background-image:radial-gradient(ellipse at 50% 100%,#9d6b2b4d,transparent 68%),repeating-linear-gradient(45deg,transparent 0 12px,#f5c2720b 12px 13px),repeating-linear-gradient(-45deg,transparent 0 12px,#f5c2720b 12px 13px),linear-gradient(#201306,#39280e); }
+@media(max-width:380px) { .fixture-heading { gap:7px; } .competition { --emblem-size:31px; } .competition--compact { --emblem-size:23px; } }
+
+/* Crests from the match feed, enlarged behind each team without extra media. */
+.fixture-stage { position:relative; isolation:isolate; overflow:hidden; }
+.fixture-backdrop { position:absolute; inset:0; pointer-events:none; z-index:-1; }
+.fixture-backdrop::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,#21130724 0%,#21130756 25%,#241608ec 43%,#241608ec 57%,#21130756 75%,#21130724 100%),linear-gradient(0deg,#201105c9,transparent 74%); }
+.fixture-tint { position:absolute; width:49%; height:100%; display:grid; place-items:center; overflow:hidden; }
+.fixture-tint-home { left:0; }
+.fixture-tint-away { right:0; }
+.fixture-tint .crest { display:none; }
+.fixture-tint img { width:76%; height:100%; max-height:none; aspect-ratio:1; object-fit:contain; opacity:.82; filter:blur(2px) saturate(1.22) drop-shadow(0 1px 11px #ffd38b50); transform:scale(1.25); }
+.fixture-stage-detail .fixture-tint img { transform:scale(1.39); }
+.fixture-team { display:grid; min-width:0; justify-items:center; gap:.5rem; font-size:.75rem; font-weight:600; }
+.fixture-team span { overflow-wrap:anywhere; text-shadow:0 1px 4px #000,0 1px 8px #000; }
+.fixture-agreement { margin:.3rem auto 0; width:max-content; max-width:100%; padding:.12rem .34rem; border:1px solid #c28c4b52; border-radius:4px; color:#f1d7ae; background:#251608cf; font-size:.58rem; }
+@media(min-width:640px) { .fixture-stage-detail .fixture-team { font-size:1.15rem; } }
+.fixture-team > img { border-radius:50%; border:1px solid #f5cc7a45; background:#1d140fbd; padding:4px; box-shadow:0 0 14px #ffe3a327; }
+@media(max-width:390px) {
+  .fixture-stage { grid-template-columns:minmax(0,1fr) 5.85rem minmax(0,1fr); gap:.3rem; }
+  .fixture-team { font-size:.69rem; }
+  .fixture-agreement { width:auto; }
+}
+@media(min-width:640px) { .fixture-stage-detail .fixture-team > img { width:50px; height:50px; padding:6px; } }

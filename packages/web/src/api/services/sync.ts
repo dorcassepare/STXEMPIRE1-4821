@@ -1,7 +1,7 @@
 import { and, desc, eq, gte, inArray, lt, sql } from "drizzle-orm";
 import { db } from "../database";
 import * as s from "../database/schema";
-import { analyse, ENGINE_VERSION, fitLeague, type Analysis } from "../engine/model";
+import { analyse, RECENT_HALF_LIFE_DAYS, fitLeague, type Analysis } from "../engine/model";
 import { fetchTeamResults, type EspnMatch } from "./espn";
 
 import { MODEL_LEAGUES, scoreboard } from "./scoreboards";
@@ -108,12 +108,13 @@ async function doSync(trigger: string) {
     const rows = await db.select().from(s.history).where(and(eq(s.history.league, L.slug), gte(s.history.date, since), lt(s.history.date, t0)));
     if (rows.length < 30) { errors.push(`${L.name} : historique insuffisant (${rows.length} matchs)`); continue; }
     const model = fitLeague(rows, t0);
+    const recent = fitLeague(rows, t0, RECENT_HALF_LIFE_DAYS);
     for (const m of lm) {
       const p = prev.get(m.id);
       const odds = m.odds; 
       if (m.state === "pre" && m.kickoff > Date.now()) {
         // modèle ajusté uniquement sur les matchs antérieurs au coup d'envoi
-        analyses.set(m.id, analyse(model, m.homeId, m.awayId, odds, Date.now()));
+        analyses.set(m.id, analyse(model, m.homeId, m.awayId, odds, Date.now(), recent));
       } else if (p?.analysis && p.homeId === m.homeId && p.awayId === m.awayId) {
         analyses.set(m.id, JSON.parse(p.analysis)); // analyse d'avant-match conservée
       }
@@ -154,14 +155,16 @@ async function doSync(trigger: string) {
     const odds = m.odds;
     if (!odds) continue;
     freeze.push({
-      matchId: m.id, engineVersion: ENGINE_VERSION, league: m.league, kickoff: m.kickoff, homeName: m.homeName, awayName: m.awayName,
+      matchId: m.id, engineVersion: a.engineVersion, league: m.league, kickoff: m.kickoff, homeName: m.homeName, awayName: m.awayName,
       pHome: a.final.home, pDraw: a.final.draw, pAway: a.final.away, pOver25: a.over25, pBtts: a.btts,
       xgHome: a.xgHome, xgAway: a.xgAway, topScores: JSON.stringify(a.topScores), odds: JSON.stringify(odds),
       confidence: a.confidence, confidenceScore: a.confidenceScore, createdAt: frozenAt,
     });
   }
   for (const c of chunk(freeze, 50)) {
-    const valid = c.filter((p) => p.kickoff > Date.now());
+    const archived = await db.select({ id: s.predictions.matchId }).from(s.predictions).where(inArray(s.predictions.matchId, c.map((p) => p.matchId)));
+    const alreadyFrozen = new Set(archived.map((p) => p.id));
+    const valid = c.filter((p) => !alreadyFrozen.has(p.matchId) && p.kickoff > Date.now());
     if (!valid.length) continue;
     const r = await db.insert(s.predictions).values(valid).onConflictDoNothing().returning({ id: s.predictions.id });
     counts.frozen += r.length;

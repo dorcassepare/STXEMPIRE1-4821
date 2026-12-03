@@ -1,6 +1,7 @@
 import { useSystem } from "../queries/data";
 import { PageTitle } from "../components/layout";
 import { ago, dt, ErrorBox, Loading, Panel, Stat } from "../components/kit";
+import { Competition } from "../components/competition";
 
 export default function System() {
   const q = useSystem();
@@ -28,10 +29,10 @@ export default function System() {
                   <li><span className="text-bone">ESPN API publique</span> <span className="text-mute">— calendrier, scores, direct, historique des équipes</span></li>
                   <li><span className="text-bone">OpenLigaDB</span> <span className="text-mute">— secours Bundesliga, sans direct ni cotes</span></li>
                   <li><span className="text-bone">DraftKings (via ESPN)</span> <span className="text-mute">— cotes 1N2 et plus/moins de buts avant-match</span></li>
-                  <li><span className="text-bone">Moteur STX</span> <span className="text-mute">— Poisson + Dixon-Coles, pondération temporelle, mélange 65/35 avec le marché</span></li>
+                  <li><span className="text-bone">Moteur STX</span> <span className="text-mute">— Dixon-Coles à deux horizons + Poisson indépendant; ajustement 65/35 avec les cotes vérifiées avant le coup d’envoi, si disponibles</span></li>
                 </ul>
                 <p className="mt-4 text-xs text-gold-soft">{d.trackedLeagues.length} compétitions ESPN surveillées · {d.leagues.length} championnats éligibles au modèle si l’historique suffit.</p>
-                <div className="mt-2 flex flex-wrap gap-1.5">{d.leagues.map((l) => <span key={l.slug} className="rounded-full border border-white/10 px-2.5 py-1 text-[11px] text-mute">{l.name}</span>)}</div>
+                <ul className="mt-3 flex flex-wrap gap-1.5" aria-label="Compétitions surveillées">{d.trackedLeagues.map((l) => <li key={l.slug} className="rounded-lg border border-white/10 px-2 py-1"><Competition slug={l.slug} name={l.name} compact /></li>)}</ul>
               </Panel>
               <Panel title="Automatisation">
                 <p className="mb-3 text-xs text-mute">En consultation, actualisation automatique. Sans visiteur, une tâche externe est nécessaire pour continuer les synchronisations d’avant-match.</p>

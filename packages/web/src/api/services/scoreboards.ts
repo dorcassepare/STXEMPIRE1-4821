@@ -44,7 +44,7 @@ export async function scoreboard(league: string, name: string, date: string) {
   const e = entry;
   const old = date < localDay(now - 86_400_000, "America/New_York");
   const hot = e.snapshot?.rows.some((m) => m.state === "in" || m.state === "pre" && m.kickoff <= now + 120_000 && m.kickoff > now - 4 * 3600_000);
-  const ttl = hot ? 25_000 : old ? 3_600_000 : 60_000;
+  const ttl = hot ? 15_000 : old ? 3_600_000 : 60_000;
   if (e.snapshot && now - e.snapshot.at < ttl) return e.snapshot;
   if ((e.retryAt ?? 0) > now) throw new Error("Tableau ESPN indisponible");
   if (!e.pending) e.pending = enqueue(async () => {

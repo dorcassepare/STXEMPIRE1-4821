@@ -16,3 +16,8 @@
 
 ## Finition : logos et coups d’envoi
 - Périmètre : retouches front-end uniquement, conservation de l’Or impérial et des analyses; logos ESPN locaux, filtres par compétition, décompte partagé et motif discret. Vérifier compilation, stabilité mobile et transitions de temps.
+
+## Scène des clubs, consensus et direct
+- Réutiliser les blasons existants; une seule scène partagée. Mélanger trois variantes, contrôler cohérence de la matrice et transparence de l’accord. Conserver les archives et seuils des coupons.
+- Rafraîchir les relevés chauds sans tâche supplémentaire, tester les données périmées et les vrais matchs disponibles, exécuter un contrôle historique chronologique sans cotes et vérifier l’aperçu sur trois largeurs.
+- Vérifié sur l’aperçu : synchronisation ESPN sans erreur, 26 analyses mises à jour, 10 prévisions v2 le 2 décembre et 41 matchs terminés publiés le 29 novembre. Navigateur à 320, 390 et 1440 px. Aucun direct ESPN en cours aux vérifications, scénarios simulés couverts par les tests. Archives préservées (aucun nouveau gel ni mise à jour des versions précédemment archivées). Bilan chronologique dans docs/FOOTBALL_DATA.md.

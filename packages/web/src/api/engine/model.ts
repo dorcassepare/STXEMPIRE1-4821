@@ -4,10 +4,11 @@
  * par itérations multiplicatives pondérées dans le temps, avec rétrécissement
  * vers la moyenne de la ligue. Aucune donnée aléatoire.
  */
-export const ENGINE_VERSION = "stx-dc-1.0";
+export const ENGINE_VERSION = "stx-consensus-2.0";
 
 export const RHO = -0.06; // corrélation Dixon-Coles (scores faibles), fixée
 const HALF_LIFE_DAYS = 180;
+export const RECENT_HALF_LIFE_DAYS = 75;
 const PRIOR_GAMES = 4; // pseudo-matchs de rétrécissement
 export const MODEL_WEIGHT = 0.65; // pondération modèle vs marché (consensus)
 export const PROB_CAP = 0.95;
@@ -45,12 +46,12 @@ export type LeagueModel = {
   sample: number;
 };
 
-export function fitLeague(rows: HistRow[], now = Date.now()): LeagueModel {
-  const w = (d: number) => Math.pow(0.5, Math.max(0, now - d) / 86400000 / HALF_LIFE_DAYS);
+export function fitLeague(rows: HistRow[], now = Date.now(), halfLifeDays = HALF_LIFE_DAYS): LeagueModel {
+  const weights = rows.map((r) => Math.pow(0.5, Math.max(0, now - r.date) / 86400000 / halfLifeDays));
   let sw = 0, sh = 0, sa = 0;
   const n = new Map<string, number>();
-  for (const r of rows) {
-    const k = w(r.date);
+  for (const [i, r] of rows.entries()) {
+    const k = weights[i];
     sw += k; sh += k * r.homeGoals; sa += k * r.awayGoals;
     n.set(r.homeId, (n.get(r.homeId) ?? 0) + 1);
     n.set(r.awayId, (n.get(r.awayId) ?? 0) + 1);
@@ -67,8 +68,8 @@ export function fitLeague(rows: HistRow[], now = Date.now()): LeagueModel {
       if (!a) acc.set(id, (a = { gf: 0, ef: 0, ga: 0, ea: 0 }));
       return a;
     };
-    for (const r of rows) {
-      const k = w(r.date);
+    for (const [i, r] of rows.entries()) {
+      const k = weights[i];
       const h = teams.get(r.homeId)!, a = teams.get(r.awayId)!;
       const ah = get(r.homeId), aa = get(r.awayId);
       ah.gf += k * r.homeGoals; ah.ef += k * homeAvg * a.def;
@@ -123,10 +124,14 @@ export function scoreMatrix(lh: number, la: number, rho = RHO): number[][] {
   return m;
 }
 
+export type ScoreHypothesis = { home: number; away: number; rho: number; weight: number };
+export type ScoreConsensus = { agreed: number; total: number };
+
 export type Markets = {
   home: number; draw: number; away: number;
   over25: number; btts: number;
   topScores: { h: number; a: number; p: number }[];
+  scoreConsensus?: ScoreConsensus;
 };
 
 export function marketsFromMatrix(m: number[][], offsetH = 0, offsetA = 0): Markets {
@@ -143,6 +148,51 @@ export function marketsFromMatrix(m: number[][], offsetH = 0, offsetA = 0): Mark
     }
   scores.sort((x, y) => y.p - x.p);
   return { home, draw, away, over25, btts, topScores: scores.slice(0, 3) };
+}
+
+const outcome = (h: number, a: number) => h > a ? 0 : h === a ? 1 : 2;
+
+function mixture(hypotheses: ScoreHypothesis[], remaining = 1) {
+  const variants = hypotheses.map((v) => ({
+    weight: v.weight,
+    matrix: scoreMatrix(Math.max(0.001, v.home * remaining), Math.max(0.001, v.away * remaining), remaining > 0.05 ? v.rho : 0),
+  }));
+  return {
+    variants,
+    matrix: variants[0].matrix.map((row, h) => row.map((_, a) => variants.reduce((sum, v) => sum + v.weight * v.matrix[h][a], 0))),
+  };
+}
+
+function agreement(variants: ReturnType<typeof mixture>["variants"], best: Markets["topScores"][number], h = 0, a = 0): ScoreConsensus {
+  // Les variantes utilisent le même historique. L'accord n'est pas une probabilité.
+  const agreed = variants.filter((v) => {
+    const target = v.matrix[best.h - h][best.a - a];
+    return v.matrix.every((row) => row.every((p) => p <= target + 1e-12));
+  }).length;
+  return { agreed, total: variants.length };
+}
+
+// Repondération d'une seule matrice : masses 1X2 fixées, et si disponible,
+// même facteur de cote interne « plus de 2,5 » dans chaque issue. La
+// bissection est monotone et ne change pas l'ordre interne des sous-groupes.
+function conditionMatrix(matrix: number[][], target: number[], total: number | null) {
+  const under = [0, 0, 0], over = [0, 0, 0];
+  matrix.forEach((row, h) => row.forEach((p, a) => { (h + a >= 3 ? over : under)[outcome(h, a)] += p; }));
+  const fraction = (i: number, tilt: number) => tilt * over[i] / (under[i] + tilt * over[i]);
+  let tilt = 1;
+  if (total !== null) {
+    let lower = -32, upper = 32;
+    for (let j = 0; j < 44; j++) {
+      const mid = (lower + upper) / 2;
+      const mass = target.reduce((s, p, i) => s + p * fraction(i, Math.exp(mid)), 0);
+      if (mass < total) lower = mid; else upper = mid;
+    }
+    tilt = Math.exp((lower + upper) / 2);
+  }
+  return matrix.map((row, h) => row.map((p, a) => {
+    const i = outcome(h, a);
+    return p * target[i] * (h + a >= 3 ? tilt : 1) / (under[i] + tilt * over[i]);
+  }));
 }
 
 /** Plafonne chaque probabilité à `cap` et renormalise (somme = 1). */
@@ -165,7 +215,7 @@ export function normalize(ps: number[]): number[] {
 
 /** Probabilités implicites du marché après retrait de la marge (normalisation proportionnelle). */
 export function devig(odds: (number | null)[]): number[] | null {
-  if (odds.some((o) => !o || o <= 1)) return null;
+  if (odds.some((o) => o === null || !Number.isFinite(o) || o <= 1)) return null;
   return normalize(odds.map((o) => 1 / (o as number)));
 }
 
@@ -190,6 +240,8 @@ export type Analysis = {
   over25: number;
   btts: number;
   topScores: { h: number; a: number; p: number }[];
+  scoreConsensus?: ScoreConsensus;
+  scoreHypotheses?: ScoreHypothesis[];
   matrix: number[][]; // 0..5 x 0..5 pour l'affichage
   nHome: number;
   nAway: number;
@@ -206,23 +258,42 @@ export function analyse(
   awayId: string,
   odds: OddsSnapshot | null,
   now = Date.now(),
+  recent?: LeagueModel,
 ): Analysis {
-  const th = lm.teams.get(homeId), ta = lm.teams.get(awayId);
-  const nHome = th?.n ?? 0, nAway = ta?.n ?? 0;
-  const xgHome = lm.homeAvg * (th?.att ?? 1) * (ta?.def ?? 1);
-  const xgAway = lm.awayAvg * (ta?.att ?? 1) * (th?.def ?? 1);
-  const m = scoreMatrix(xgHome, xgAway);
-  const mk = marketsFromMatrix(m);
-  const market = odds ? devig([odds.home, odds.draw, odds.away]) : null;
+  const nHome = lm.teams.get(homeId)?.n ?? 0, nAway = lm.teams.get(awayId)?.n ?? 0;
+  const rates = (m: LeagueModel) => {
+    const h = m.teams.get(homeId), a = m.teams.get(awayId);
+    return {
+      home: m.homeAvg * (h?.att ?? 1) * (a?.def ?? 1),
+      away: m.awayAvg * (a?.att ?? 1) * (h?.def ?? 1),
+    };
+  };
+  const long = rates(lm);
+  const short = recent ? rates(recent) : long;
+  const scoreHypotheses: ScoreHypothesis[] = recent ? [
+    { ...long, rho: RHO, weight: 0.50 },
+    { ...short, rho: RHO, weight: 0.30 },
+    { ...long, rho: 0, weight: 0.20 },
+  ] : [{ ...long, rho: RHO, weight: 1 }];
+  const xgHome = scoreHypotheses.reduce((s, v) => s + v.weight * v.home, 0);
+  const xgAway = scoreHypotheses.reduce((s, v) => s + v.weight * v.away, 0);
+  const { matrix: base, variants } = mixture(scoreHypotheses);
+  const mk = marketsFromMatrix(base);
+  const market = odds?.marketVerified === true ? devig([odds.home, odds.draw, odds.away]) : null;
   const mod = normalize([mk.home, mk.draw, mk.away]);
   const blended = market ? mod.map((x, i) => MODEL_WEIGHT * x + (1 - MODEL_WEIGHT) * market[i]) : mod;
   const fin = capProbs(blended);
-  let marketOver: number | null = null;
-  if (odds && odds.line === 2.5) {
-    const ou = devig([odds.over, odds.under]);
-    marketOver = ou ? ou[0] : null;
+  // ESPN ne fournit ces prix que si les deux lignes de clôture coïncident.
+  const marketOver = market && odds?.line === 2.5 ? devig([odds.over, odds.under])?.[0] ?? null : null;
+  const targetOver = marketOver !== null ? MODEL_WEIGHT * mk.over25 + (1 - MODEL_WEIGHT) * marketOver : null;
+  const needsTotalCap = targetOver === null && mk.over25 > PROB_CAP;
+  let m = conditionMatrix(base, fin, targetOver !== null ? Math.min(PROB_CAP, targetOver) : needsTotalCap ? PROB_CAP : null);
+  let adjusted = marketsFromMatrix(m);
+  if (adjusted.over25 > PROB_CAP + 1e-9) {
+    m = conditionMatrix(base, fin, PROB_CAP);
+    adjusted = marketsFromMatrix(m);
   }
-  const over25 = Math.min(PROB_CAP, marketOver !== null ? MODEL_WEIGHT * mk.over25 + (1 - MODEL_WEIGHT) * marketOver : mk.over25);
+  const scoreConsensus = recent ? agreement(variants, adjusted.topScores[0]) : undefined;
 
   // Confiance : taille d'échantillon, accord modèle/marché, netteté de la distribution
   const sampleScore = Math.min(1, Math.min(nHome, nAway) / 20);
@@ -247,9 +318,10 @@ export function analyse(
     market: market ? { home: market[0], draw: market[1], away: market[2] } : null,
     marketOver,
     final: { home: fin[0], draw: fin[1], away: fin[2] },
-    over25,
-    btts: mk.btts,
-    topScores: mk.topScores,
+    over25: adjusted.over25,
+    btts: adjusted.btts,
+    topScores: adjusted.topScores,
+    ...(scoreConsensus && { scoreConsensus, scoreHypotheses }),
     matrix: mini,
     nHome, nAway,
     leagueSample: lm.sample,
@@ -259,9 +331,21 @@ export function analyse(
   };
 }
 
+/** Reconstruction à partir du calcul publié; les archives gardent leur méthode. */
+export function publishedScoreMatrix(a: Analysis) {
+  if (!a.scoreHypotheses?.length) return scoreMatrix(a.xgHome, a.xgAway);
+  const { matrix } = mixture(a.scoreHypotheses);
+  return conditionMatrix(matrix, [a.final.home, a.final.draw, a.final.away], a.over25);
+}
+
 /** Recalcul en direct : buts restants ~ Poisson(λ × temps restant), score réel ajouté. */
-export function liveMarkets(xgHome: number, xgAway: number, minute: number, scoreH: number, scoreA: number): Markets {
+export function liveMarkets(xgHome: number, xgAway: number, minute: number, scoreH: number, scoreA: number, hypotheses?: ScoreHypothesis[]): Markets {
   const rem = Math.max(0, (90 - Math.min(90, minute)) / 90);
+  if (hypotheses?.length) {
+    const { variants, matrix } = mixture(hypotheses, rem);
+    const p = marketsFromMatrix(matrix, scoreH, scoreA);
+    return { ...p, scoreConsensus: agreement(variants, p.topScores[0], scoreH, scoreA) };
+  }
   const m = scoreMatrix(Math.max(0.001, xgHome * rem), Math.max(0.001, xgAway * rem), rem > 0.05 ? RHO : 0);
   return marketsFromMatrix(m, scoreH, scoreA);
 }

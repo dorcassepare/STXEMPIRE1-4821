@@ -4,10 +4,13 @@ import { freshLiveSource } from "../../shared/live-policy";
 import { useLiveClock } from "../lib/use-live-clock";
 import { FeaturedMove, ForecastSummary, MarketCalculator, PriceCharts, Watchlist } from "../components/market-lab";
 import { useMatch } from "../queries/data";
-import { Bar1N2, Conf, Crest, dec, dt, Empty, ErrorBox, Loading, Outcome, Panel, pct, signedPct, Source, Stat } from "../components/kit";
+import { Bar1N2, Conf, dec, dt, Empty, ErrorBox, Loading, Outcome, Panel, pct, signedPct, Source, Stat } from "../components/kit";
 import { cn } from "../lib/utils";
-import { longDay, localDay, matchHour, preferenceZone, ZONES } from "../lib/calendar";
-import { ExactScore, marketGroups, MarketGrid, OddsMoves, phase, projected } from "../components/fixture";
+import { longDay, localDay, preferenceZone, ZONES } from "../lib/calendar";
+import { ExactScore, marketGroups, MarketGrid, OddsMoves, projected } from "../components/fixture";
+import { Competition } from "../components/competition";
+import { Kickoff } from "../components/kickoff";
+import { FixtureStage } from "../components/fixture-stage";
 
 type Form = { date: number; venue: string; gf: number; ga: number; res: string }[];
 
@@ -38,13 +41,15 @@ export default function MatchDetail({ id }: { id: string }) {
   const q = useMatch(id, zone, day, params.get("league") ?? undefined);
   const now = useLiveClock(q.data?.match.state === "in");
   if (q.isLoading) return <Loading rows={5} />;
-  if (q.error) return "code" in q.error && q.error.code === "NOT_FOUND" ? <Empty title="Aucun pronostic complet disponible"><Link href="/matchs" className="text-gold-soft">Retour aux pronostics</Link></Empty> : <ErrorBox error={q.error} />;
+  if (q.error && (!q.data || ("code" in q.error && q.error.code === "NOT_FOUND"))) return "code" in q.error && q.error.code === "NOT_FOUND" ? <Empty title="Aucun pronostic complet disponible"><Link href="/matchs" className="text-gold-soft">Retour aux pronostics</Link></Empty> : <ErrorBox error={q.error} />;
   if (!q.data) return <Empty title="Match introuvable" />;
   const { match: m, certified, live, homeForm, awayForm, h2h, selections, frozen, result, stale, source, matrix } = q.data;
   const a = m.analysis, o = m.odds;
-  const liveProbs = freshLiveSource(live.sourceAt, Math.max(now, Date.now())) ? live.probs : null;
+  const liveSourceFresh = !stale && freshLiveSource(live.sourceAt, Math.max(now, Date.now()));
+  const liveProbs = liveSourceFresh ? live.probs : null;
   const p = liveProbs ?? projected(a);
   const ranked = marketGroups(p).slice(1).flatMap((g) => g.picks.map((x) => ({ ...x, market: g.label }))).sort((x, y) => y.p - x.p).slice(0, 4);
+  const modelName = a.scoreConsensus ? "Consensus statistique" : "Modèle Dixon-Coles";
   const maxCell = a ? Math.max(...a.matrix.flat()) : 1;
 
   return (
@@ -53,27 +58,23 @@ export default function MatchDetail({ id }: { id: string }) {
 
       {m.state === "pre" && m.kickoff > Date.now() && <Watchlist id={id} day={localDay(m.kickoff, zone)} zone={zone} />}
       <section className="match-feature panel rise p-4 sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-mute">
-          <span>{m.leagueName} · {longDay(localDay(m.kickoff, zone))} · {matchHour(m.kickoff, zone)} · {zone}</span>
-          {a && <Conf level={a.confidence} />}
+        <div className="fixture-heading">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1"><Competition slug={m.league} name={m.leagueName} /><span className="text-[11px] text-mute">{longDay(localDay(m.kickoff, zone))} · {zone}</span></div>
+          <Kickoff kickoff={m.kickoff} state={m.state} zone={zone} />
         </div>
-        <h1 className="mt-3 text-xl font-semibold sm:text-3xl">{m.homeName} <span className="text-gold">contre</span> {m.awayName}</h1>
-        <div className="fixture-stage mt-4 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 p-3 text-center sm:p-5">
-          <div className="grid min-w-0 justify-items-center gap-2"><Crest src={m.homeLogo} name={m.homeName} /><span className="break-words text-xs font-semibold sm:text-xl">{m.homeName}</span></div>
-          <div className="text-center"><ExactScore score={p.topScores[0]} live={!!liveProbs} /><div className="mt-1 text-[10px] text-mute">{phase(m.state, m.kickoff)}</div></div>
-          <div className="grid min-w-0 justify-items-center gap-2"><Crest src={m.awayLogo} name={m.awayName} /><span className="break-words text-xs font-semibold sm:text-xl">{m.awayName}</span></div>
-        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2"><h1 className="text-xl font-semibold sm:text-3xl">{m.homeName} <span className="text-gold">contre</span> {m.awayName}</h1>{a && <Conf level={a.confidence} />}</div>
+        <FixtureStage m={m} detail><ExactScore p={p} live={!!liveProbs} historic={m.state !== "pre"} /></FixtureStage>
         <div className="mt-4 space-y-3"><FeaturedMove odds={o} /><ForecastSummary a={a} p={projected(a)} home={m.homeName} away={m.awayName} odds={o} showPrices={m.state === "pre" && !stale && !!o?.marketVerified} /></div>
       </section>
 
-      {stale && <p className="rounded-lg border border-gold/30 p-3 text-xs text-gold-soft">Dernier relevé conservé · score et statut non actualisés.</p>}
+      {(stale || (m.state === "in" && !liveSourceFresh)) && <p className="rounded-lg border border-gold/30 p-3 text-xs text-gold-soft">Dernier relevé conservé · score et statut non actualisés.</p>}
       {m.state === "post" && <Panel title="Résultat officiel"><p className="num text-2xl text-cyan">{m.homeScore !== null && m.awayScore !== null ? `${m.homeScore} – ${m.awayScore}` : result ? `${result.homeGoals} – ${result.awayGoals}` : "Score final indisponible"}</p></Panel>}
       {m.state === "in" && <Panel title="Suivi en direct" tag={<Source kind="real">ESPN</Source>}>
-        <p className="num text-2xl text-cyan">{m.homeScore !== null && m.awayScore !== null ? `${m.homeScore} – ${m.awayScore}` : "Score indisponible"}{live.clock ? ` · ${live.clock}` : ""}</p>
-        <p className="mt-2 text-xs text-mute">{liveProbs ? "Probabilités recalculées sur le temps réglementaire restant et le score réel. La confiance affichée est celle d’avant-match." : live.reason === "stoppage" ? "Recalcul suspendu : temps additionnel de fin de match non modélisé." : "Recalcul indisponible : score, minute réglementaire ou fraîcheur du relevé insuffisants. Les probabilités ci-dessous restent celles d’avant-match."}</p>
+        <p className="num text-2xl text-cyan">{m.homeScore !== null && m.awayScore !== null ? `${m.homeScore} – ${m.awayScore}` : "Score indisponible"}{liveSourceFresh && live.clock ? ` · ${live.clock}` : ""}</p>
+        <p className="mt-2 text-xs text-mute">{liveProbs ? "Projection à partir du score ESPN et de la minute publiée, sans anticiper les événements ni extrapoler le chronomètre. La confiance affichée est celle d’avant-match." : live.reason === "stoppage" ? "Recalcul suspendu : temps additionnel de fin de match non modélisé." : "Recalcul indisponible : score, minute réglementaire ou fraîcheur du relevé insuffisants. Les probabilités ci-dessous restent celles d’avant-match."}</p>
         {live.sourceAt && <p className="mt-2 text-[11px] text-mute">Relevé ESPN : {dt(live.sourceAt)}</p>}
       </Panel>}
-      {m.state === "pre" && !certified && <p className="rounded-lg border border-gold/25 p-3 text-xs text-gold-soft">Estimation statistique uniquement : cotes absentes ou non concordantes avec le calcul. Aucun pari proposé.</p>}
+      {m.state === "pre" && !certified && <p className="rounded-lg border border-gold/25 p-3 text-xs text-gold-soft">Aucune sélection proposée : cotes vérifiées absentes, périmées ou non concordantes avec le calcul.</p>}
       <div className="grid gap-5 lg:grid-cols-2">
         <Panel title={liveProbs ? "Pronostics recalculés" : "Marchés avant-match"}><MarketGrid p={p} /><p className="mt-3 text-[11px] text-mute">1 : domicile · N : nul · 2 : extérieur · BTTS : les deux équipes marquent.</p></Panel>
         <Panel title="Prévisions les plus probables" tag={<Conf level={a.confidence} />}>
@@ -93,7 +94,7 @@ export default function MatchDetail({ id }: { id: string }) {
           <Panel title="Analyse & justification · avant-match" className="lg:col-span-2" tag={<Source kind="calc">Calculé</Source>}>
             <div className="space-y-5">
               {[
-                { k: a.market ? "Modèle Dixon-Coles (65 %)" : "Modèle Dixon-Coles seul", p: a.model },
+                { k: a.market ? `${modelName} (65 %)` : `${modelName} sans cotes`, p: a.model },
                 { k: `Marché sans marge — ${o?.provider ?? "Non disponible"} (35 %)`, p: a.market },
                 { k: "Probabilité combinée", p: a.market ? a.final : null },
               ].filter((r) => a.market || r.p).map((r) => (
@@ -112,7 +113,7 @@ export default function MatchDetail({ id }: { id: string }) {
             <p className="mt-4 text-[11px] text-mute">Échantillon : {a.nHome} matchs ({m.homeName}), {a.nAway} matchs ({m.awayName}), {a.leagueSample} matchs de ligue · score de confiance {dec(a.confidenceScore)} · moteur {a.engineVersion}</p>
           </Panel>
 
-          <Panel title="Scénarios possibles — top 3" tag={<Source kind="calc">Calculé</Source>}>
+          <Panel title={liveProbs ? "Scores finaux estimés · direct" : "Scores possibles · avant-match"} tag={<Source kind="calc">Calculé</Source>}>
             <div className="space-y-2">
               {p.topScores.slice(0, 3).map((s, i) => (
                 <div key={i} className="flex items-center justify-between rounded-lg border border-white/5 px-3 py-2">
@@ -121,7 +122,8 @@ export default function MatchDetail({ id }: { id: string }) {
                 </div>
               ))}
             </div>
-            <p className="mt-3 text-[11px] leading-relaxed text-mute">Un score exact reste un résultat peu probable (souvent moins de 15 %). Il ne constitue pas un conseil de pari.</p>
+            <p className="mt-3 text-[11px] leading-relaxed text-mute">Couverture du trio : <b className="num">{pct(p.topScores.reduce((sum, s) => sum + s.p, 0), 1)}</b>{p.topScores[1] && <> · Écart entre les deux premiers : <b className="num">{((p.topScores[0].p - p.topScores[1].p) * 100).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} pt</b></>}.</p>
+            {p.scoreConsensus && <p className="mt-2 text-[11px] text-mute">L’accord compte les variantes qui placent le score principal en tête, avant ajustement éventuel aux cotes. Elles partagent le même historique : ce n’est ni une probabilité ni une garantie.</p>}
             <div className="mt-4">
               <div className="mb-1.5 flex items-center gap-1 text-[10px] text-mute"><Gem size={12} />Matrice avant-match (domicile ↓ / extérieur →)</div>
               <div className="grid grid-cols-[auto_repeat(6,1fr)] gap-0.5 font-mono text-[9px]">

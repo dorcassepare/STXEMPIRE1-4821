@@ -2,9 +2,11 @@ import { useState } from "react";
 import type { CouponCategory } from "../../shared/coupon-categories";
 import { Link } from "wouter";
 import { useCoupons } from "../queries/data";
-import { longDay, matchHour, preferenceZone } from "../lib/calendar";
+import { longDay, preferenceZone } from "../lib/calendar";
 import { PageTitle } from "../components/layout";
 import { Conf, dec, Empty, ErrorBox, Loading, Panel, pct, signedPct } from "../components/kit";
+import { Competition } from "../components/competition";
+import { Kickoff } from "../components/kickoff";
 
 export default function Coupons() {
   const zone = preferenceZone();
@@ -38,7 +40,7 @@ export default function Coupons() {
                     <div className="space-y-2">
                       {c.selections.map((s) => (
                         <Link key={s.matchId} href={`/match/${s.matchId}`} className="flex items-center justify-between gap-3 rounded-lg border border-white/5 px-3 py-2 text-sm hover:border-gold/30">
-                          <span className="min-w-0"><span className="block truncate">{s.marketLabel}</span><span className="block truncate text-[11px] text-mute">{s.label} · {matchHour(s.kickoff, zone)}</span></span>
+                          <span className="grid min-w-0 justify-items-start gap-1">{s.league && s.leagueName && <Competition slug={s.league} name={s.leagueName} compact />}<span className="break-words">{s.marketLabel}</span><span className="break-words text-[11px] text-mute">{s.label}</span><Kickoff kickoff={s.kickoff} state="pre" zone={zone} /></span>
                           <span className="num shrink-0">{dec(s.odds)} · {pct(s.prob)}</span>
                         </Link>
                       ))}
@@ -63,7 +65,7 @@ export default function Coupons() {
                   <tbody className="num">
                     {eligible.map((s) => (
                       <tr key={s.matchId + s.market} className="border-t border-white/5">
-                        <td className="py-2 font-sans"><Link href={`/match/${s.matchId}`} className="hover:text-gold-soft">{s.label}</Link></td>
+                        <td className="py-2 pr-3 font-sans"><Link href={`/match/${s.matchId}`} className="grid justify-items-start gap-1 hover:text-gold-soft">{s.league && s.leagueName && <Competition slug={s.league} name={s.leagueName} compact />}<span>{s.label}</span><Kickoff kickoff={s.kickoff} state="pre" zone={zone} /></Link></td>
                         <td className="font-sans">{s.marketLabel}</td>
                         <td>{dec(s.odds)}</td><td>{pct(s.prob)}</td>
                         <td className="text-win">{signedPct(s.edge)}</td><td className="text-win">{pct(s.ev)}</td><td>{pct(s.kelly, 2)}</td>

@@ -27,3 +27,7 @@
 - Emblèmes de compétitions en couleurs d’origine, sur un médaillon clair pour la lisibilité; un liseré de couleur identifie chaque compétition sans remplacer son nom. Filtres rapides pour les ligues présentes dans le programme, avec nombre de pronostics.
 - Coup d’envoi local visible à côté d’un compte à rebours discret. Accent or à moins d’une heure; une fois l’heure passée, le statut attend la confirmation de la source. Aucun chronomètre sur les matchs en direct ou terminés.
 - Motif de losanges ton sur ton limité à la scène du score, sans animation supplémentaire. Logos hébergés localement; aucune dépendance ni requête de données supplémentaire pour le décompte.
+
+## Scène des clubs et consensus
+- Deux blasons en couleurs d’origine, agrandis et légèrement floutés de part et d’autre. Voile bronze et noyau sombre au centre. Blasons lisibles au premier plan; fond purement décoratif, sans mouvement ni nouveaux médias.
+- Score principal et scénarios issus de la même distribution; accord des variantes distinct de la probabilité. Afficher le résultat ESPN séparément de l’estimation finale et signaler tout repli sur l’avant-match.

@@ -2,9 +2,11 @@ import { useState } from "react";
 import { Gem, ListFilter, TrendingDown, TrendingUp } from "lucide-react";
 import { Link } from "wouter";
 import type { Analysis, Markets, OddsMove, OddsSnapshot } from "../../api/engine/model";
-import { detailLink, matchHour } from "../lib/calendar";
+import { detailLink } from "../lib/calendar";
 import { useDaily } from "../queries/data";
 import { dec, Panel, pct, signedPct } from "./kit";
+import { Competition } from "./competition";
+import { Kickoff } from "./kickoff";
 
 const directions = ["Domicile", "Nul", "Extérieur"];
 const tone = (m: OddsMove) => m.to < m.from ? "var(--price-down)" : m.to > m.from ? "var(--price-up)" : "var(--price-flat)";
@@ -59,6 +61,6 @@ export function Watchlist({ id, day, zone }: { id: string; day: string; zone: st
   const rows = q.data?.matches.filter((m) => normalize(`${m.homeName} ${m.awayName} ${m.leagueName}`).includes(normalize(search.trim()))) ?? [];
   return <div className="watchlist panel p-3 sm:p-4">
     <label className="flex flex-wrap items-center justify-between gap-2"><span className="eyebrow flex items-center gap-1.5"><ListFilter size={14} /> Watchlist · {q.data?.matches.length ?? "—"} pronostics</span><input className="filter-field w-full sm:w-64" type="search" aria-label="Chercher dans la watchlist" placeholder="Équipe ou compétition…" value={search} onChange={(e) => setSearch(e.currentTarget.value)} /></label>
-    {rows.length > 0 ? <nav className="watchlist-list" aria-label="Matchs de la watchlist">{rows.map((m) => <Link href={detailLink(m.id, m.league, day, zone)} key={m.id} aria-current={m.id === id ? "page" : undefined}><strong>{m.homeName} – {m.awayName}</strong><span>{m.leagueName} · {matchHour(m.kickoff, zone)}</span></Link>)}</nav> : <p className="mt-2 text-xs text-mute">{q.isFetching ? "Chargement…" : q.error ? "Watchlist indisponible." : "Aucun match à venir pour cette recherche."}</p>}
+    {rows.length > 0 ? <nav className="watchlist-list" aria-label="Matchs de la watchlist">{rows.map((m) => <Link href={detailLink(m.id, m.league, day, zone)} key={m.id} aria-current={m.id === id ? "page" : undefined}><Competition slug={m.league} name={m.leagueName} compact /><strong>{m.homeName} – {m.awayName}</strong><Kickoff kickoff={m.kickoff} state={m.state} zone={zone} /></Link>)}</nav> : <p className="mt-2 text-xs text-mute">{q.isFetching ? "Chargement…" : q.error ? "Watchlist indisponible." : "Aucun match à venir pour cette recherche."}</p>}
   </div>;
 }
